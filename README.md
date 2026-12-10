@@ -1,0 +1,42 @@
+# Notizheft
+
+Handschriftliche Notiz-App fürs Surface (PWA). Alles wird lokal im Browser gespeichert, nichts geht in eine Cloud.
+
+## Auf GitHub Pages bringen
+
+```bash
+git init
+git add .
+git commit -m "Notizheft v1"
+git branch -M main
+git remote add origin https://github.com/Zaza777Zaza/notizheft.git
+git push -u origin main
+```
+
+Auf GitHub: **Settings → Pages → Source: Deploy from a branch → main / (root)**.
+Die App läuft dann unter `https://Zaza777Zaza.github.io/notizheft/`.
+
+## Auf dem Surface installieren
+
+1. Die URL in **Edge** öffnen.
+2. In der Adressleiste auf das App-Symbol klicken (oder **⋯ → Apps → Diese Website als App installieren**).
+3. Fertig: Die App startet in einem eigenen Fenster, hat ein Taskleisten-Symbol und funktioniert offline.
+
+## Update einspielen
+
+Neue `index.html` committen und pushen. Wenn du `sw.js` änderst, erhöhe dort `notizheft-v1` → `notizheft-v2`.
+
+## Bedienung
+
+| Aktion | So geht's |
+|---|---|
+| Schreiben | Stift (Finger scrollt, Handballen wird ignoriert) |
+| Radieren | Radier-Ende vom Surface Pen oder Werkzeug „Radierer“ (ganze Striche / genau) |
+| Zoomen | Zwei Finger, Strg + Mausrad oder Strg + / Strg − / Strg 0 |
+| Rückgängig | Zwei-Finger-Tipp, Strg+Z, Strg+Y |
+| Lasso | Seitentaste am Stift gedrückt halten oder Werkzeug „Lasso“. Einkreisen → verschieben, Punkt unten rechts skaliert, Menü: Kopieren / Ausschneiden / Duplizieren / Löschen / Farbe |
+| Seiten | Seitenleiste: drehen, Papier ändern, duplizieren, verschieben (Griff ziehen), löschen |
+| Suche | Strg+F: Textfelder und importierte PDFs |
+| Werkzeuge | P Stift · H Marker · E Radierer · L Lasso · T Text |
+
+Backup: in der Bibliothek über **⋯ → Backup exportieren** (JSON-Datei mit allem, inkl. PDFs).
