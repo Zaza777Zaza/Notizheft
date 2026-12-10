@@ -36,6 +36,7 @@ Neue `index.html` committen und pushen. Wenn du `sw.js` änderst, erhöhe dort `
 | Rückgängig | Zwei-Finger-Tipp, Strg+Z, Strg+Y |
 | Lasso | Seitentaste am Stift gedrückt halten oder Werkzeug „Lasso“. Einkreisen → verschieben, Punkt unten rechts skaliert, Menü: Kopieren / Ausschneiden / Duplizieren / Löschen / Farbe |
 | Seiten | Seitenleiste: drehen, Papier ändern, duplizieren, verschieben (Griff ziehen), löschen |
+| Formen | Linie, Kurve, Rechteck, Dreieck, Kreis oder Ellipse zeichnen und den Stift kurz halten → wird sauber; weiterziehen ändert die Größe |
 | Suche | Strg+F: Textfelder und importierte PDFs |
 | Werkzeuge | P Stift · H Marker · E Radierer · L Lasso · T Text |
 

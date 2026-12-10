@@ -396,7 +396,7 @@ stage.addEventListener('pointermove',e=>{
  if(act.touch){act.cx=e.clientX;act.cy=e.clientY}
  const ce=e.getCoalescedEvents?e.getCoalescedEvents():[];const list=ce.length?ce:[e];
  switch(act.tool){
-  case'pen':case'hl':addPts(e,list);break;
+  case'pen':case'hl':if(act.shape)shapeMove(ptOf(act,e));else addPts(e,list);break;
   case'eraser':for(const ev of list)eraseTo(ptOf(act,ev));schedPage(act.pv);break;
   case'lasso':for(const ev of list){const p=ptOf(act,ev);act.poly.push(p.x,p.y)}drawLasso();break;
   case'move':{const p=ptOf(act,e);sel.dx=p.x-act.p0.x;sel.dy=p.y-act.p0.y;drawSel(true);break}
@@ -407,14 +407,14 @@ function up(e){
  if(touches.has(e.pointerId)){
   if(pinch&&touches.size===2&&!pinch.mv&&performance.now()-pinch.t0<280)undo();
   touches.delete(e.pointerId);if(touches.size<2)pinch=null;if(!touches.size)startInert();else if(touches.size===2)startPinch();return}
- if(!act||e.pointerId!==act.id)return;const a=act;act=null;
+ if(!act||e.pointerId!==act.id)return;const a=act;act=null;clearTimeout(a.holdT);
  switch(a.tool){case'pen':case'hl':finishStroke(a);break;case'eraser':finishErase(a);break;case'lasso':finishLasso(a);break;case'move':case'scale':applySel();break}}
 stage.addEventListener('pointerup',up);stage.addEventListener('pointercancel',up);
 
-function cancelAct(){const a=act;act=null;if(!a)return;ovClear();if(a.tool==='eraser'&&a.changed){a.pv.pg.strokes=a.before.s;renderView(a.pv)}}
+function cancelAct(){const a=act;act=null;if(!a)return;clearTimeout(a.holdT);ovClear();if(a.tool==='eraser'&&a.changed){a.pv.pg.strokes=a.before.s;renderView(a.pv)}}
 
 function addPts(e,list){const a=act,s=a.s,p=s.p,np=e.pointerType!=='pen';
- for(const ev of list){const q=ptOf(a,ev);let pr=np?.5:(ev.pressure>0?ev.pressure:.2);const n=p.length/3;
+ for(const ev of list){const q=ptOf(a,ev);if(S.shapes!==false&&(!a.hold||Math.hypot(q.x-a.hold.x,q.y-a.hold.y)>3/z)){a.hold=q;clearTimeout(a.holdT);a.holdT=setTimeout(()=>trySnap(a),480)}let pr=np?.5:(ev.pressure>0?ev.pressure:.2);const n=p.length/3;
   if(n){const lx=p[p.length-3],ly=p[p.length-2];if((q.x-lx)**2+(q.y-ly)**2<(.35/z)**2)continue;pr=p[p.length-1]*.55+pr*.45}
   p.push(Math.round(q.x*10)/10,Math.round(q.y*10)/10,Math.round(pr*100)/100)}
  liveDraw()}
@@ -426,6 +426,52 @@ function liveDraw(){const a=act,s=a.s,p=s.p,n=p.length/3;if(!n)return;
  a.lp=Math.max(a.lp,n-1)}
 function finishStroke(a){const s=a.s,pv=a.pv;ovClear();if(!s.p.length)return;s.b=bbox(s.p,s.s);const pg=pv.pg;commit(pg,[...pg.strokes,s],pg.texts);
  if(pv.cv){const ctx=pv.cv.getContext('2d');ctx.setTransform(pv.rs,0,0,pv.rs,0,0);drawStroke(ctx,s)}}
+
+
+/* Formerkennung: Stift am Ende kurz halten */
+const dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+function rdp(P,eps){if(P.length<3)return P.slice();let dm=0,ix=0;const a=P[0],b=P[P.length-1];for(let i=1;i<P.length-1;i++){const d=dseg(P[i][0],P[i][1],a[0],a[1],b[0],b[1]);if(d>dm){dm=d;ix=i}}
+ if(dm>eps){const l=rdp(P.slice(0,ix+1),eps),r=rdp(P.slice(ix),eps);return l.slice(0,-1).concat(r)}return[a,b]}
+function lineTo(out,a,b,st){const n=Math.max(1,Math.ceil(dist(a,b)/st));for(let k=0;k<n;k++)out.push([a[0]+(b[0]-a[0])*k/n,a[1]+(b[1]-a[1])*k/n])}
+function polyPts(V,closed){const out=[],L=closed?[...V,V[0]]:V;for(let i=0;i<L.length-1;i++)lineTo(out,L[i],L[i+1],3);out.push(L[L.length-1].slice());return out}
+function ellPts(cx,cy,rx,ry){const n=Math.max(32,Math.ceil(2*Math.PI*Math.max(rx,ry)/3)),out=[];for(let k=0;k<=n;k++){const t=k/n*2*Math.PI-Math.PI/2;out.push([cx+rx*Math.cos(t),cy+ry*Math.sin(t)])}return out}
+function quadPts(a,c,b){const n=Math.max(16,Math.ceil((dist(a,c)+dist(c,b))/3)),out=[];for(let k=0;k<=n;k++){const t=k/n,u=1-t;out.push([u*u*a[0]+2*u*t*c[0]+t*t*b[0],u*u*a[1]+2*u*t*c[1]+t*t*b[1]])}return out}
+function snapAng(a,b){const d=dist(a,b),ang=Math.atan2(b[1]-a[1],b[0]-a[0]),st=Math.PI/4,r=Math.round(ang/st)*st;return Math.abs(ang-r)<.07?[a[0]+d*Math.cos(r),a[1]+d*Math.sin(r)]:b}
+function recognize(s){const P=[];for(let i=0;i<s.p.length;i+=3)P.push([s.p[i],s.p[i+1]]);if(P.length<5)return null;
+ let len=0;for(let i=1;i<P.length;i++)len+=dist(P[i-1],P[i]);let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of P){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+ const bw=x1-x0,bh=y1-y0,diag=Math.hypot(bw,bh);if(diag<10)return null;const st=P[0],en=P[P.length-1],chord=dist(st,en);
+ if(chord>.22*len){let dev=0;for(const q of P)dev=Math.max(dev,dseg(q[0],q[1],st[0],st[1],en[0],en[1]));
+  if(dev<Math.max(.07*chord,2.5))return{type:'line',a:st,b:snapAng(st,en)};
+  let acc=0,m=P[0];for(let i=1;i<P.length;i++){acc+=dist(P[i-1],P[i]);if(acc>=len/2){m=P[i];break}}
+  const c=[2*m[0]-(st[0]+en[0])/2,2*m[1]-(st[1]+en[1])/2],C=quadPts(st,c,en);let err=0;
+  for(let i=0;i<P.length;i+=2){let best=1e9;for(const q of C)best=Math.min(best,dist(q,P[i]));err=Math.max(err,best)}
+  return err<Math.max(.12*chord,4)?{type:'curve',a:st,c,b:en}:null}
+ const cx=(x0+x1)/2,cy=(y0+y1)/2,rx=bw/2||1,ry=bh/2||1;let ee=0;for(const q of P)ee+=Math.abs(Math.hypot((q[0]-cx)/rx,(q[1]-cy)/ry)-1);ee/=P.length;
+ let V=rdp(P,.08*diag);if(V.length>2&&dist(V[0],V[V.length-1])<.2*diag)V.pop();
+ for(let ch=true;ch&&V.length>3;){ch=false;for(let i=0;i<V.length;i++){const a=V[(i+V.length-1)%V.length],b=V[i],c=V[(i+1)%V.length];const t=Math.abs(Math.atan2(c[1]-b[1],c[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0]));const turn=Math.min(t,2*Math.PI-t);if(turn<.5){V.splice(i,1);ch=true;break}}}
+ if(ee<.09||(V.length>=5&&ee<.16)){if(Math.abs(rx-ry)/Math.max(rx,ry)<.15){const r=(rx+ry)/2;return{type:'circle',pts:ellPts(cx,cy,r,r)}}return{type:'ellipse',pts:ellPts(cx,cy,rx,ry)}}
+ if(V.length===3)return{type:'tri',pts:polyPts(V,true)};
+ if(V.length===4){let ax=true;for(let i=0;i<4;i++){const a=V[i],b=V[(i+1)%4],an=Math.abs(Math.atan2(b[1]-a[1],b[0]-a[0]))%(Math.PI/2);if(Math.min(an,Math.PI/2-an)>.26)ax=false}
+  if(ax){let a0=1e9,b0=1e9,a1=-1e9,b1=-1e9;for(const q of V){a0=Math.min(a0,q[0]);a1=Math.max(a1,q[0]);b0=Math.min(b0,q[1]);b1=Math.max(b1,q[1])}return{type:'rect',pts:polyPts([[a0,b0],[a1,b0],[a1,b1],[a0,b1]],true)}}
+  return{type:'quad',pts:polyPts(V,true)}}
+ return null}
+function setShapePts(s,pts,pr){const p=[];for(const q of pts)p.push(Math.round(q[0]*10)/10,Math.round(q[1]*10)/10,pr);s.p=p}
+function trySnap(a){if(act!==a||a.shape||!a.hold)return;const r=recognize(a.s);if(!r)return;
+ let pr=0,n=a.s.p.length/3;for(let i=2;i<a.s.p.length;i+=3)pr+=a.s.p[i];pr=Math.round(clamp(pr/n,.3,.8)*100)/100;
+ const P0=[a.hold.x,a.hold.y];const sh={...r,pr,P0};
+ if(r.pts){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const q of r.pts){x0=Math.min(x0,q[0]);x1=Math.max(x1,q[0]);y0=Math.min(y0,q[1]);y1=Math.max(y1,q[1])}
+  const cs=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]];sh.A=cs.reduce((m,c)=>dist(c,P0)>dist(m,P0)?c:m);sh.C0=cs.reduce((m,c)=>dist(c,P0)<dist(m,P0)?c:m);
+  setShapePts(a.s,r.pts,pr)}
+ else if(r.type==='line')setShapePts(a.s,polyPts([r.a,r.b],false),pr);
+ else setShapePts(a.s,quadPts(r.a,r.c,r.b),pr);
+ a.shape=sh;ovClear();ovFor(a.pv);drawStroke(octx,a.s)}
+function shapeMove(q){const a=act,sh=a.shape,P=[q.x,q.y];
+ if(sh.type==='line')setShapePts(a.s,polyPts([sh.a,snapAng(sh.a,P)],false),sh.pr);
+ else if(sh.type==='curve'){const c=[sh.c[0]+(P[0]-sh.b[0])/2,sh.c[1]+(P[1]-sh.b[1])/2];setShapePts(a.s,quadPts(sh.a,c,P),sh.pr)}
+ else{const A=sh.A,C=sh.C0;let sx=(C[0]-A[0])?(C[0]-A[0]+P[0]-sh.P0[0])/(C[0]-A[0]):1,sy=(C[1]-A[1])?(C[1]-A[1]+P[1]-sh.P0[1])/(C[1]-A[1]):1;
+  if(sh.type==='circle'){const k=Math.abs(sx)>Math.abs(sy)?sx:sy;sx=sy=k}
+  setShapePts(a.s,sh.pts.map(p=>[A[0]+(p[0]-A[0])*sx,A[1]+(p[1]-A[1])*sy]),sh.pr)}
+ ovClear();ovFor(a.pv);drawStroke(octx,a.s)}
 
 /* Radierer */
 function dseg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=clamp(t,0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
@@ -700,6 +746,7 @@ $('#bsadd').onclick=()=>addPageAfter(cur.pages.length-1);
 $('#badd').onclick=e=>menu(e.currentTarget,[...TPLS.map(([k,n])=>['tpl',`Neue Seite: ${n}`,()=>addPageAfter(cur.idx,k)]),'-',['pdf','PDF-Seiten anhängen',async()=>{const f=await pickFile('application/pdf,.pdf');if(f)importPdf(f,cur.nb)}]]);
 $('#bmore').onclick=e=>menu(e.currentTarget,[
  [S.finger?'check':'','Mit Finger zeichnen',()=>{S.finger=!S.finger;saveS();toast(S.finger?'Finger zeichnet jetzt – mit zwei Fingern scrollen':'Finger scrollt wieder')}],
+ [S.shapes!==false?'check':'','Formen erkennen (Stift halten)',()=>{S.shapes=S.shapes===false;saveS();toast(S.shapes?'Formerkennung an':'Formerkennung aus')}],
  ['side',S.side?'Seitenleiste ausblenden':'Seitenleiste einblenden',toggleSide],['edit','Notizbuch umbenennen',renameCur],'-',
  ['export','Als PDF exportieren',exportPdf],['pdf','PDF-Seiten anhängen',async()=>{const f=await pickFile('application/pdf,.pdf');if(f)importPdf(f,cur.nb)}]]);
 
@@ -721,7 +768,7 @@ addEventListener('keydown',e=>{const k=e.key.toLowerCase(),mod=e.ctrlKey||e.meta
 async function firstRun(){try{if(localStorage.getItem('nh_init'))return;localStorage.setItem('nh_init','1')}catch(_){}if((await dbAll('notebooks')).length)return;
  const nb=await createNb('Erste Schritte','#2d5bd8','grid-s',false);const pg=await dbGet('pages',nb.pages[0]);
  pg.texts=[{id:uid(),x:76,y:70,s:30,c:'#1d1d1f',txt:'Willkommen im Notizheft'},
-  {id:uid(),x:76,y:150,s:17,c:'#1d1d1f',txt:'So funktioniert’s:\n• Stift schreibt, Finger scrollt – der Handballen wird ignoriert\n• Zwei Finger zoomen, Zwei-Finger-Tipp macht rückgängig\n• Das Radier-Ende vom Surface Pen radiert automatisch\n• Seitentaste gedrückt halten = Lasso, danach mit der Spitze verschieben\n• Lasso: einkreisen, verschieben, mit dem Punkt unten rechts skalieren, kopieren oder umfärben\n• Seitenleiste (oben links): Seiten drehen, verschieben, duplizieren, Papier ändern\n• Strg+F durchsucht Textfelder und importierte PDFs\n• Alles wird automatisch lokal gespeichert\n\nSchreib diese Seite einfach voll – oder lösch das Notizbuch.'}];
+  {id:uid(),x:76,y:150,s:17,c:'#1d1d1f',txt:'So funktioniert’s:\n• Stift schreibt, Finger scrollt – der Handballen wird ignoriert\n• Zwei Finger zoomen, Zwei-Finger-Tipp macht rückgängig\n• Das Radier-Ende vom Surface Pen radiert automatisch\n• Seitentaste gedrückt halten = Lasso, danach mit der Spitze verschieben\n• Linie, Kreis oder Viereck zeichnen und den Stift kurz halten = saubere Form, weiterziehen ändert die Größe\n• Lasso: einkreisen, verschieben, mit dem Punkt unten rechts skalieren, kopieren oder umfärben\n• Seitenleiste (oben links): Seiten drehen, verschieben, duplizieren, Papier ändern\n• Strg+F durchsucht Textfelder und importierte PDFs\n• Alles wird automatisch lokal gespeichert\n\nSchreib diese Seite einfach voll – oder lösch das Notizbuch.'}];
  const p=[];for(let x=72;x<=430;x+=6)p.push(x,Math.round((96+Math.sin(x/37)*1.2)*10)/10,.5);pg.strokes=[{id:uid(),t:'hl',c:'#ffe14d',s:24,p,b:bbox(p,24)}];await dbPut('pages',pg)}
 (async()=>{try{db=await openDB()}catch(e){db=null;toast('Lokaler Speicher nicht verfügbar – Notizen bleiben nur bis zum Schließen.',7000)}
  try{navigator.storage?.persist?.()}catch(_){}
