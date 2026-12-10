@@ -9,12 +9,12 @@ git init
 git add .
 git commit -m "Notizheft v1"
 git branch -M main
-git remote add origin https://github.com/Zaza777Zaza/notizheft.git
+git remote add origin https://github.com/Zaza777Zaza/Notizheft.git
 git push -u origin main
 ```
 
 Auf GitHub: **Settings → Pages → Source: Deploy from a branch → main / (root)**.
-Die App läuft dann unter `https://Zaza777Zaza.github.io/notizheft/`.
+Die App läuft dann unter `https://Zaza777Zaza.github.io/Notizheft/`.
 
 ## Auf dem Surface installieren
 
