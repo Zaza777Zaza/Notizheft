@@ -37,7 +37,7 @@ Neue `index.html` committen und pushen. Wenn du `sw.js` änderst, erhöhe dort `
 | Lasso | Seitentaste am Stift gedrückt halten oder Werkzeug „Lasso“. Mit Auswahl ändern Farben und Strichstärken oben in der Leiste direkt die Auswahl. Einkreisen → verschieben, Punkt unten rechts skaliert, Menü: Kopieren / Ausschneiden / Duplizieren / Löschen / Farbe |
 | Seiten | Seitenleiste: drehen, Papier ändern, duplizieren, verschieben (Griff ziehen), löschen |
 | Formen | Linie, Kurve, Rechteck, Dreieck, Kreis oder Ellipse zeichnen und den Stift kurz halten → wird sauber; weiterziehen ändert die Größe |
-| Import | „PDFs importieren“: mehrere PDFs oder eine ZIP voller PDFs auf einmal, oder einfach in die Bibliothek ziehen. Goodnotes: vorher als PDF exportieren |
+| Import | „PDFs importieren“: mehrere PDFs oder eine ZIP voller PDFs auf einmal, oder einfach in die Bibliothek ziehen. Goodnotes: vorher als PDF exportieren. Handschrift aus Goodnotes-PDFs wird automatisch zu bearbeitbaren Strichen (abschaltbar in der Bibliothek unter ⋯) |
 | Suche | Strg+F: Textfelder und importierte PDFs |
 | Werkzeuge | P Stift · H Marker · E Radierer · L Lasso · T Text |
 
