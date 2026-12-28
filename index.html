@@ -287,8 +287,13 @@ const PW=(s,pr)=>s*(.35+1.3*pr);
 function segAt(s,i,n){const p=s.p,x=p[i*3],y=p[i*3+1];const fx=i===1?p[0]:(p[i*3-3]+x)/2,fy=i===1?p[1]:(p[i*3-2]+y)/2;const l=i===n-1;return[fx,fy,x,y,l?x:(x+p[i*3+3])/2,l?y:(y+p[i*3+4])/2]}
 function drawStroke(ctx,s){const p=s.p,n=p.length/3;ctx.strokeStyle=ctx.fillStyle=s.c;ctx.lineCap='round';ctx.lineJoin='round';
  if(s.t==='hl'){ctx.save();ctx.globalAlpha=.4;ctx.globalCompositeOperation='multiply';ctx.lineWidth=s.s;ctx.beginPath();ctx.moveTo(p[0],p[1]);if(n===1)ctx.lineTo(p[0]+.01,p[1]);for(let i=1;i<n;i++){const g=segAt(s,i,n);ctx.quadraticCurveTo(g[2],g[3],g[4],g[5])}ctx.stroke();ctx.restore();return}
+ if(isConst(s)){ctx.lineWidth=PW(s.s,p[2]);ctx.beginPath();pathStroke(ctx,s);ctx.stroke();return}
  if(n===1){ctx.beginPath();ctx.arc(p[0],p[1],PW(s.s,p[2])/2,0,7);ctx.fill();return}
- for(let i=1;i<n;i++){const g=segAt(s,i,n);ctx.lineWidth=PW(s.s,p[i*3+2]);ctx.beginPath();ctx.moveTo(g[0],g[1]);ctx.quadraticCurveTo(g[2],g[3],g[4],g[5]);ctx.stroke()}}
+ let cw=-1;for(let i=1;i<n;i++){const g=segAt(s,i,n),w=Math.round(PW(s.s,p[i*3+2])*8)/8;if(w!==cw){if(cw>0)ctx.stroke();ctx.beginPath();ctx.lineWidth=cw=w;ctx.moveTo(g[0],g[1])}ctx.quadraticCurveTo(g[2],g[3],g[4],g[5])}ctx.stroke()}
+function isConst(s){const p=s.p;for(let i=5;i<p.length;i+=3)if(p[i]!==p[2])return false;return true}
+function pathStroke(ctx,s){const p=s.p,n=p.length/3;ctx.moveTo(p[0],p[1]);if(n===1){ctx.lineTo(p[0]+.01,p[1]);return}for(let i=1;i<n;i++){const g=segAt(s,i,n);ctx.quadraticCurveTo(g[2],g[3],g[4],g[5])}}
+function drawStrokes(ctx,list,hide){let key=null;const fl=()=>{if(key!==null)ctx.stroke();key=null};ctx.lineCap='round';ctx.lineJoin='round';
+ for(const s of list){if(hide&&hide.has(s.id))continue;if(s.t!=='hl'&&isConst(s)){const k=s.c+'|'+s.s+'|'+s.p[2];if(k!==key){fl();key=k;ctx.strokeStyle=s.c;ctx.lineWidth=PW(s.s,s.p[2]);ctx.beginPath()}pathStroke(ctx,s)}else{fl();drawStroke(ctx,s);ctx.lineCap='round';ctx.lineJoin='round'}}fl()}
 function drawTpl(ctx,pg,sc){const{w,h}=pg,t=pg.tpl;if(!t||t==='blank')return;ctx.save();ctx.lineWidth=Math.max(.6,1/sc);
  if(t==='lined'){const g=8*MM;ctx.strokeStyle='#b9cbe6';ctx.beginPath();for(let y=22*MM;y<h-6*MM;y+=g){ctx.moveTo(0,y);ctx.lineTo(w,y)}ctx.stroke();ctx.strokeStyle='#efa3a3';ctx.beginPath();ctx.moveTo(20*MM,0);ctx.lineTo(20*MM,h);ctx.stroke()}
  else if(t==='grid-s'||t==='grid-l'){const g=(t==='grid-s'?5:8)*MM,ox=(w%g)/2,oy=(h%g)/2;ctx.strokeStyle=t==='grid-s'?'#d5dce6':'#cbd4e0';ctx.beginPath();for(let x=ox;x<=w;x+=g){ctx.moveTo(x,0);ctx.lineTo(x,h)}for(let y=oy;y<=h;y+=g){ctx.moveTo(0,y);ctx.lineTo(w,y)}ctx.stroke()}
@@ -303,7 +308,7 @@ function drawTexts(ctx,pg){ctx.textBaseline='top';for(const t of pg.texts){if(!t
  for(const para of t.txt.split('\n')){let line='';for(const wd of para.split(' ')){const test=line?line+' '+wd:wd;if(line&&ctx.measureText(test).width>max){ctx.fillText(line,t.x,y);y+=lh;line=wd}else line=test}ctx.fillText(line,t.x,y);y+=lh}}}
 function drawPage(ctx,pg,sc,o={}){ctx.setTransform(sc,0,0,sc,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#fff';ctx.fillRect(0,0,pg.w,pg.h);
  if(pg.bg){const b=bgCache.get(pg.bg);if(b)drawBg(ctx,pg,b)}else drawTpl(ctx,pg,sc);
- for(const s of pg.strokes)if(!o.hide||!o.hide.has(s.id))drawStroke(ctx,s);
+ drawStrokes(ctx,pg.strokes,o.hide);
  if(o.texts)drawTexts(ctx,pg)}
 function bbox(p,w){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(let i=0;i<p.length;i+=3){a=Math.min(a,p[i]);c=Math.max(c,p[i]);b=Math.min(b,p[i+1]);d=Math.max(d,p[i+1])}const m=w*1.2+1;return[a-m,b-m,c+m,d+m]}
 
@@ -328,14 +333,43 @@ function rscale(pg){return Math.min(z*dpr,8192/Math.max(pg.w,pg.h),Math.sqrt(2.4
 function renderView(pv){if(!pv.cv)return;const pg=pv.pg;if(pg.bg&&!bgCache.has(pg.bg))ensureBg(pg).then(()=>{if(pv.cv&&bgCache.has(pg.bg))renderView(pv)});
  const sc=rscale(pg),W=Math.round(pg.w*sc),H=Math.round(pg.h*sc);if(pv.cv.width!==W||pv.cv.height!==H){pv.cv.width=W;pv.cv.height=H}
  pv.rs=sc;drawPage(pv.cv.getContext('2d'),pg,sc,{hide:sel&&sel.pv===pv?sel.ids:null})}
-let rT=0;function schedRender(){clearTimeout(rT);rT=setTimeout(()=>{if(cur)for(const v of cur.views.values())if(v.vis)renderView(v)},140)}
+let rT=0;function schedRender(){clearTimeout(rT);rT=setTimeout(()=>{if(cur)for(const v of cur.views.values())if(v.vis&&v.cv)queueRender(v)},140)}
+
+/* ---------- Rendern im Hintergrund-Thread (Web Worker), damit Scrollen flüssig bleibt ---------- */
+let RW=null,wSeq=0;const wJobs=new Map(),wSent=new Map(),blobMap=new Map();
+try{if(typeof OffscreenCanvas==='function'&&typeof Worker==='function'){
+ const src=`const MM=${MM},FONT=${JSON.stringify(FONT)};const PW=${PW.toString()};const bgCache=new Map(),data=new Map();
+ ${segAt}\n${isConst}\n${pathStroke}\n${drawStroke}\n${drawStrokes}\n${drawTpl}\n${drawBg}\n${drawTexts}\n${drawPage}
+ onmessage=async e=>{const m=e.data;try{if(m.strokes)data.set(m.id,{s:m.strokes,t:m.texts||[]});const d=data.get(m.id)||{s:[],t:[]};
+  if(m.pg.bg&&!bgCache.has(m.pg.bg)&&m.blob){bgCache.set(m.pg.bg,await createImageBitmap(m.blob));while(bgCache.size>12){const k=bgCache.keys().next().value;bgCache.get(k).close();bgCache.delete(k)}}
+  const c=new OffscreenCanvas(m.W,m.H),x=c.getContext('2d');drawPage(x,{...m.pg,strokes:d.s,texts:d.t},m.sc,{hide:m.hide?new Set(m.hide):null,texts:m.withTexts});
+  const bm=c.transferToImageBitmap();postMessage({seq:m.seq,bm},[bm])}catch(err){postMessage({seq:m.seq,err:String(err)})}};`;
+ RW=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})));
+ RW.onmessage=e=>{const j=wJobs.get(e.data.seq);if(!j)return;wJobs.delete(e.data.seq);e.data.bm?j.res(e.data.bm):j.rej(new Error(e.data.err))};
+ RW.onerror=()=>{RW=null;for(const j of wJobs.values())j.rej(new Error('worker'));wJobs.clear()}}}catch(_){RW=null}
+async function wDraw(pg,sc,W,H,hide,withTexts){if(!RW)throw new Error('no worker');const m={t:'render',id:pg.id,seq:++wSeq,sc,W,H,pg:{w:pg.w,h:pg.h,tpl:pg.tpl,bg:pg.bg||null,bgRot:pg.bgRot||0},withTexts:!!withTexts};
+ const ws=wSent.get(pg.id);if(!ws||ws.s!==pg.strokes||ws.t!==pg.texts){m.strokes=pg.strokes;m.texts=pg.texts;wSent.set(pg.id,{s:pg.strokes,t:pg.texts})}
+ if(hide)m.hide=[...hide];if(pg.bg){let b=blobMap.get(pg.bg);if(!b){b=await dbGet('blobs',pg.bg);if(b){blobMap.set(pg.bg,b);while(blobMap.size>40)blobMap.delete(blobMap.keys().next().value)}}m.blob=b||null}
+ return new Promise((res,rej)=>{wJobs.set(m.seq,{res,rej});RW.postMessage(m)})}
+async function wRender(pv){if(!pv.cv)return;if(pv.inflight){pv.again=true;return}const pg=pv.pg,sc=rscale(pg),W=Math.round(pg.w*sc),H=Math.round(pg.h*sc),hide=sel&&sel.pv===pv?sel.ids:null;
+ const f={strokes:pg.strokes,hide};pv.inflight=f;let bm=null;try{bm=await wDraw(pg,sc,W,H,hide)}catch(e){pv.inflight=null;renderView(pv);return}
+ pv.inflight=null;const cv=pv.cv,ok=cv&&pv.pg.strokes===f.strokes&&(sel&&sel.pv===pv?sel.ids:null)===f.hide&&!(act&&act.pv===pv);
+ if(ok){if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const x=cv.getContext('2d');x.setTransform(1,0,0,1,0,0);x.drawImage(bm,0,0);pv.rs=sc}
+ bm.close();if(pv.again||(!ok&&pv.cv)){pv.again=false;if(!(act&&act.pv===pv))wRender(pv)}}
+/* Render-Warteschlange: sichtbarste Seiten zuerst, höchstens ~12 ms pro Frame */
+const rQ=new Set(),parked=[];let rqRaf=0;
+function queueRender(pv){rQ.add(pv);if(!rqRaf)rqRaf=requestAnimationFrame(runQueue)}
+function runQueue(){rqRaf=0;if(!cur){rQ.clear();return}const sr=stage.getBoundingClientRect(),cy=sr.top+sr.height/2;const list=[...rQ].filter(v=>v.vis&&v.cv);rQ.clear();
+ const d=v=>{const r=v.el.getBoundingClientRect();return Math.abs(r.top+r.height/2-cy)};list.sort((a,b)=>d(a)-d(b));const t0=performance.now();
+ if(RW){for(const v of list)wRender(v);return}
+ for(let i=0;i<list.length;i++){if(i&&performance.now()-t0>12){for(const v of list.slice(i))rQ.add(v);break}renderView(list[i])}if(rQ.size)rqRaf=requestAnimationFrame(runQueue)}
 const pvRaf=new Set();function schedPage(pv){if(pvRaf.has(pv))return;pvRaf.add(pv);requestAnimationFrame(()=>{pvRaf.delete(pv);renderView(pv)})}
 
 const io=new IntersectionObserver(es=>{for(const en of es){const pv=en.target._pv;if(!pv)continue;pv.vis=en.isIntersecting;
- if(pv.vis){if(!pv.cv){pv.cv=document.createElement('canvas');pv.el.prepend(pv.cv)}renderView(pv)}
- else if(pv.cv){pv.cv.width=pv.cv.height=0;pv.cv.remove();pv.cv=null}}},{root:stage,rootMargin:'100% 0px'});
+ if(pv.vis){const i=parked.indexOf(pv);if(i>=0)parked.splice(i,1);if(!pv.cv){pv.cv=document.createElement('canvas');pv.el.prepend(pv.cv);pv.rs=0}if(Math.abs(pv.rs-rscale(pv.pg))>1e-3)queueRender(pv)}
+ else if(pv.cv){parked.push(pv);while(parked.length>6){const o=parked.shift();if(o.cv&&!o.vis){o.cv.width=o.cv.height=0;o.cv.remove();o.cv=null}}}}},{root:stage,rootMargin:'150% 0px'});
 function makeView(pg){const el=document.createElement('div');el.className='page';const pv={pg,el,cv:null,rs:1,vis:false};el._pv=pv;el.style.setProperty('--w',pg.w);el.style.setProperty('--h',pg.h);buildTexts(pv);cur.views.set(pg.id,pv);io.observe(el);return pv}
-function buildPages(){io.disconnect();cur.views.clear();pagesEl.textContent='';for(const pg of cur.pages)pagesEl.append(makeView(pg).el);pagesEl.append(addBtn)}
+function buildPages(){io.disconnect();parked.length=0;rQ.clear();cur.views.clear();pagesEl.textContent='';for(const pg of cur.pages)pagesEl.append(makeView(pg).el);pagesEl.append(addBtn)}
 
 function buildTexts(pv){pv.el.querySelectorAll('.tbx').forEach(e=>e.remove());for(const t of pv.pg.texts)pv.el.append(textEl(pv,t))}
 function setTV(el,t){el.style.setProperty('--x',t.x);el.style.setProperty('--y',t.y);el.style.setProperty('--s',t.s);el.style.setProperty('--c',t.c)}
@@ -483,6 +517,12 @@ function shapeMove(q){const a=act,sh=a.shape,P=[q.x,q.y];
   setShapePts(a.s,sh.pts.map(p=>[A[0]+(p[0]-A[0])*sx,A[1]+(p[1]-A[1])*sy]),sh.pr)}
  ovClear();ovFor(a.pv);drawStroke(octx,a.s)}
 
+
+/* Punkte vereinfachen (Ramer-Douglas-Peucker) für importierte Striche mit gleichbleibender Breite */
+function simplifyP(p,eps){const n=p.length/3;if(n<3)return p;const keep=new Uint8Array(n);keep[0]=keep[n-1]=1;const st=[[0,n-1]];
+ while(st.length){const[a,b]=st.pop();let dm=0,ix=-1;const ax=p[a*3],ay=p[a*3+1],bx=p[b*3],by=p[b*3+1];for(let i=a+1;i<b;i++){const d=dseg(p[i*3],p[i*3+1],ax,ay,bx,by);if(d>dm){dm=d;ix=i}}if(dm>eps){keep[ix]=1;st.push([a,ix],[ix,b])}}
+ const o=[];for(let i=0;i<n;i++)if(keep[i])o.push(p[i*3],p[i*3+1],p[i*3+2]);return o}
+function simplifyPage(pg){if(pg.simp)return false;pg.simp=1;let ch=false;pg.strokes=pg.strokes.map(s=>{if(s.p.length<9||!isConst(s))return s;const p=simplifyP(s.p,.18);if(p.length===s.p.length)return s;ch=true;return{...s,p}});return ch}
 /* Radierer */
 function dseg(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=clamp(t,0,1);return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
 function hitStroke(s,qs,r){const p=s.p,n=p.length/3,rr=r+(s.t==='hl'?s.s:PW(s.s,1))/2;for(const q of qs){if(n===1){if(Math.hypot(q[0]-p[0],q[1]-p[1])<rr)return true;continue}for(let i=0;i<n-1;i++)if(dseg(q[0],q[1],p[i*3],p[i*3+1],p[i*3+3],p[i*3+4])<rr)return true}return false}
@@ -595,8 +635,9 @@ function buildSide(){thIO.disconnect();thl.textContent='';cur.pages.forEach((pg,
  d.querySelector('.tm').onclick=e=>{e.stopPropagation();pageMenu(e.currentTarget,i)};
  d.querySelector('.grip').addEventListener('pointerdown',e=>dragStart(e,i,d));
  thl.append(d);thIO.observe(d)});updCurPage()}
-async function drawThumb(d){const pg=d._pg,cv=d.querySelector('canvas');if(!cv)return;await ensureBg(pg);const sc=(cv.clientWidth||176)*dpr/pg.w;
- cv.width=Math.round(pg.w*sc);cv.height=Math.round(pg.h*sc);drawPage(cv.getContext('2d'),pg,sc,{texts:true})}
+async function drawThumb(d){const pg=d._pg,cv=d.querySelector('canvas');if(!cv)return;const sc=(cv.clientWidth||176)*dpr/pg.w,W=Math.round(pg.w*sc),H=Math.round(pg.h*sc);
+ if(RW){try{const bm=await wDraw(pg,sc,W,H,null,true);cv.width=W;cv.height=H;cv.getContext('2d').drawImage(bm,0,0);bm.close();return}catch(_){}}
+ await ensureBg(pg);cv.width=W;cv.height=H;drawPage(cv.getContext('2d'),pg,sc,{texts:true})}
 const thT=new Map();function queueThumb(pg){if(side.hidden)return;clearTimeout(thT.get(pg.id));thT.set(pg.id,setTimeout(()=>{const d=[...thl.children].find(x=>x._pg===pg);if(d)drawThumb(d)},700))}
 function dragStart(e,i,d){e.preventDefault();e.stopPropagation();const g=e.currentTarget;try{g.setPointerCapture(e.pointerId)}catch(_){}d.classList.add('drag');const line=document.createElement('div');line.className='dropl';let to=i;
  const mv=ev=>{const items=[...thl.querySelectorAll('.th')];to=items.length;for(let k=0;k<items.length;k++){const r=items[k].getBoundingClientRect();if(ev.clientY<r.top+r.height/2){to=k;break}}
@@ -680,7 +721,7 @@ async function importPdf(file,target,o={}){const open=o.open!==false,pre=o.pre||
    const cv=document.createElement('canvas');cv.width=Math.round(rv.width);cv.height=Math.round(rv.height);const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
    const ink=S.inkImport!==false?await renderCapture(page,rv,ctx,2):(await page.render({canvasContext:ctx,viewport:rv}).promise,[]);const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));
    let txt='';try{txt=(await page.getTextContent()).items.map(it=>it.str).join(' ').replace(/\s+/g,' ').trim()}catch(_){}
-   const id=uid(),pg={id,nb:nb.id,w:Math.round(vp.width),h:Math.round(vp.height),tpl:'blank',bg:'bg_'+id,bgText:txt,strokes:ink,texts:[]};
+   const id=uid(),pg={id,nb:nb.id,w:Math.round(vp.width),h:Math.round(vp.height),tpl:'blank',bg:'bg_'+id,bgText:txt,strokes:ink,texts:[]};simplifyPage(pg);
    await dbPut('blobs',blob,pg.bg);await dbPut('pages',pg);added.push(pg);cv.width=cv.height=0;page.cleanup()}
   doc.destroy();
   if(target&&cur&&cur.nb===target){const at=cur.pages.length;cur.pages.push(...added);syncNb();rebuild();scrollToPage(at)}
@@ -785,6 +826,7 @@ $('#blm').onclick=e=>menu(e.currentTarget,[...(FSOK?(dirH?[['check',`Sicherungso
 /* ---------- Editor öffnen / schließen ---------- */
 async function openNb(id){const nb=await dbGet('notebooks',id);if(!nb)return;let pages=(await Promise.all(nb.pages.map(p=>dbGet('pages',p)))).filter(Boolean);
  if(!pages.length){const pg={id:uid(),nb:nb.id,w:794,h:1123,tpl:S.tpl||'blank',strokes:[],texts:[]};await dbPut('pages',pg);pages=[pg]}nb.pages=pages.map(p=>p.id);
+ for(const pg of pages)if(pg.bg&&simplifyPage(pg))dbPut('pages',pg);
  cur={nb,pages,views:new Map(),undo:[],redo:[],idx:0};sel=null;lib.hidden=true;ed.hidden=false;$('#ttl').textContent=nb.title;document.title=nb.title+' – Notizheft';
  side.hidden=!S.side;$('#bside').classList.toggle('on',S.side);sizeOv();z=fitZ();pagesEl.style.setProperty('--z',z);buildPages();if(S.side)buildSide();
  stage.scrollTop=0;stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2;updTools();updUR();savedEl.textContent='Gespeichert';
