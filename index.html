@@ -225,6 +225,9 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .menu button{display:flex;align-items:center;gap:10px;width:100%;min-height:42px;padding:0 10px;border:0;background:none;border-radius:8px;cursor:pointer;text-align:left;font-size:14.5px}
 .menu button:hover{background:var(--hov)}.menu button:disabled{opacity:.38;pointer-events:none}.menu .dng{color:var(--red)}
 .menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}.menu .ip{width:22px;flex:none}
+.szpop{min-width:250px;padding:12px 14px}.szh{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;margin-bottom:6px}.szh b{font-variant-numeric:tabular-nums}
+.szpop input[type=range]{width:100%;height:36px;accent-color:var(--acc);touch-action:none;margin:0}.szprev{display:block;width:100%;height:52px;border-radius:8px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);margin:6px 0 8px}
+.szpop .szr{min-height:34px;font-size:13px;color:var(--mut);justify-content:center}
 .mb{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.38);display:grid;place-items:center;padding:16px}
 .md{width:min(480px,100%);max-height:calc(100dvh - 32px);overflow:auto;background:var(--bar);border-radius:16px;padding:22px;box-shadow:0 24px 60px -20px rgba(0,0,0,.55)}
 .md h2{margin:0 0 12px;font-size:20px}.md p{margin:0 0 12px;color:var(--mut)}
@@ -265,6 +268,7 @@ const COVERS=['#2d5bd8','#d6453d','#2f8f5b','#e0a526','#6b4fd1','#2b2b2e','#e86f
 const PEN=['#1d1d1f','#1f4fd1','#d62f2f','#1d8a4e','#8a3ffc'];
 const HL=['#ffe14d','#8ef08e','#ff9ad5','#8fd3ff','#ffb347'];
 const SIZES={pen:[1.2,2.2,3.8],hl:[10,16,24],eraser:[6,14,28],text:[14,18,26]};
+const DEF_SIZES=JSON.parse(JSON.stringify(SIZES)),SZR={pen:[.4,12,.1],hl:[4,48,1],eraser:[3,60,1],text:[8,72,1]};
 const FONT='"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif';
 const PDFJS='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
 const PDFW='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -272,6 +276,7 @@ const JSPDF='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js
 
 const DEF={tool:'pen',pen:{c:'#1d1d1f',s:1},hl:{c:'#ffe14d',s:1},eraser:{s:1,mode:'stroke'},text:{c:'#1d1d1f',s:1},finger:false,side:false,tpl:'grid-s'};
 let S;try{const o=JSON.parse(localStorage.getItem('nh_set')||'{}');S={...DEF,...o};for(const k of ['pen','hl','eraser','text'])S[k]={...DEF[k],...(o[k]||{})}}catch(e){S=JSON.parse(JSON.stringify(DEF))}
+if(S.sz)for(const k in SIZES)if(Array.isArray(S.sz[k])&&S.sz[k].length===3&&S.sz[k].every(v=>typeof v==='number'&&v>0))SIZES[k]=S.sz[k].slice();
 const saveS=()=>{try{localStorage.setItem('nh_set',JSON.stringify(S))}catch(e){}};
 
 /* ---------- Speicher (IndexedDB, Fallback im RAM) ---------- */
@@ -660,7 +665,7 @@ function toggleSide(){S.side=!S.side;saveS();side.hidden=!S.side;$('#bside').cla
 /* ---------- Menüs, Dialoge, Toasts ---------- */
 let openM=null;
 function closeMenu(){if(openM){openM.remove();openM=null;removeEventListener('pointerdown',outside,true)}}
-function outside(e){if(openM&&!openM.contains(e.target))closeMenu()}
+function outside(e){if(openM&&!openM.contains(e.target)){if(e.target.closest&&e.target.closest('#stage')){e.stopPropagation();e.preventDefault()}closeMenu()}}
 function menu(anchor,items){closeMenu();const m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');
  for(const it of items){if(it==='-'){m.append(document.createElement('hr'));continue}const b=document.createElement('button');b.setAttribute('role','menuitem');
   b.innerHTML=(it[0]?ic(it[0]):'<span class="ip"></span>')+`<span>${esc(it[1])}</span>`;b.disabled=!!it[3];if(it[4])b.classList.add('dng');b.onclick=()=>{closeMenu();it[2]()};m.append(b)}
@@ -857,16 +862,33 @@ function renderOpts(){const t=S.tool;let h='';
  if(t==='pen'||t==='hl'||t==='text'){const st=S[t],cols=t==='hl'?HL:PEN,custom=!cols.includes(st.c);
   h+=cols.map(c=>`<button class="sw${st.c===c?' on':''}" style="--c:${c}" data-c="${c}" aria-label="Farbe ${c}"></button>`).join('');
   h+=`<label class="sw cu${custom?' on':''}" style="--c:${esc(st.c)}" title="Eigene Farbe"><input type="color" value="${esc(st.c)}" aria-label="Eigene Farbe"></label><span class="sep"></span>`}
- if(t!=='lasso'){const st=S[t];h+=SIZES[t].map((v,i)=>`<button class="sz${st.s===i?' on':''}" data-s="${i}" aria-label="Größe ${i+1}" title="Größe ${i+1}"><i style="--d:${[5,9,14][i]}px"></i></button>`).join('')}
+ if(t!=='lasso'){const st=S[t];h+=SIZES[t].map((v,i)=>`<button class="sz${st.s===i?' on':''}" data-s="${i}" aria-label="Größe ${i+1}: ${fmtSz(v)}" title="${st.s===i?'Nochmal tippen zum Feineinstellen':'Größe '+(i+1)}"><i style="--d:${dotD(t,v)}px"></i></button>`).join('')}
  if(t==='eraser')h+=`<span class="sep"></span><div class="seg sm"><button data-m="stroke" class="${S.eraser.mode==='stroke'?'on':''}">Ganze Striche</button><button data-m="part" class="${S.eraser.mode==='part'?'on':''}">Genau</button></div>`;
  if(t==='lasso')h=`<span class="hint">Einkreisen zum Auswählen</span>`;
  $('#opts').innerHTML=h}
 function styleText(){if(S.tool!=='text'||!lastTbx||!lastTbx.isConnected)return;const t=lastTbx._t;t.c=S.text.c;t.s=SIZES.text[S.text.s];setTV(lastTbx,t);const pv=lastTbx.closest('.page')?._pv;if(pv)touch(pv.pg)}
 $('#opts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(sel&&S.tool!=='eraser'){if(b.dataset.c)selColor(b.dataset.c);else if(b.dataset.s!=null)selSize(+b.dataset.s);return}const st=S[S.tool];
- if(b.dataset.c){st.c=b.dataset.c;styleText()}else if(b.dataset.s!=null){st.s=+b.dataset.s;styleText()}else if(b.dataset.m)S.eraser.mode=b.dataset.m;renderOpts();saveS()});
+ if(b.dataset.c){st.c=b.dataset.c;styleText()}else if(b.dataset.s!=null){const i=+b.dataset.s;if(st.s===i){openSizePop(b,S.tool,i);return}st.s=i;styleText()}else if(b.dataset.m)S.eraser.mode=b.dataset.m;renderOpts();saveS()});
 $('#opts').addEventListener('input',e=>{if(e.target.type==='color'&&sel){e.target.parentElement.style.setProperty('--c',e.target.value);e.target.parentElement.classList.add('on');return}if(e.target.type==='color'){S[S.tool].c=e.target.value;e.target.parentElement.style.setProperty('--c',e.target.value);e.target.parentElement.classList.add('on');styleText();saveS()}});
 $('#opts').addEventListener('change',e=>{if(e.target.type!=='color')return;if(sel&&S.tool!=='eraser')selColor(e.target.value);else renderOpts()});
 $('.bar').addEventListener('pointerdown',e=>{if(e.target.closest('button')&&!e.target.closest('input'))e.preventDefault()});
+
+/* Strichstärke feinjustieren: ausgewählten Punkt nochmal antippen */
+const fmtSz=v=>(v<10?v.toFixed(1):String(Math.round(v))).replace('.',',')+' px';
+function dotD(t,v){const[mn,mx]=SZR[t]||[1,40];return Math.round(4+14*Math.log(clamp(v,mn,mx)/mn)/Math.log(mx/mn))}
+function openSizePop(a,t,i){closeMenu();const[mn,mx,stp]=SZR[t],m=document.createElement('div');m.className='menu szpop';m.setAttribute('role','dialog');m.setAttribute('aria-label','Strichstärke einstellen');
+ m.innerHTML=`<div class="szh"><span>Stärke ${i+1}</span><b></b></div><input type="range" min="${mn}" max="${mx}" step="${stp}" aria-label="Strichstärke"><canvas class="szprev"></canvas><button class="szr">Auf Standard zurücksetzen</button>`;
+ document.body.append(m);const inp=m.querySelector('input'),lab=m.querySelector('b'),cv=m.querySelector('canvas');inp.value=SIZES[t][i];
+ const draw=()=>{const v=SIZES[t][i],W=cv.clientWidth||220,H=cv.clientHeight||52,c=cv.getContext('2d');cv.width=W*dpr;cv.height=H*dpr;c.setTransform(dpr,0,0,dpr,0,0);c.clearRect(0,0,W,H);const k=Math.min(z,2.5);
+  if(t==='eraser'){c.beginPath();c.arc(W/2,H/2,Math.min(v*k,H/2-2),0,7);c.strokeStyle='rgba(60,60,70,.7)';c.lineWidth=1.2;c.stroke();return}
+  if(t==='text'){c.fillStyle=S.text.c;c.font=`${Math.min(v*k,H-8)}px ${FONT}`;c.textBaseline='middle';c.fillText('Abc',12,H/2);return}
+  const p=[];for(let x=14;x<=W-14;x+=3)p.push(x/k,(H/2+Math.sin(x/16)*(H/2-14))/k,.5);c.scale(k,k);drawStroke(c,{t,c:S[t].c,s:v,p})};
+ const upd=v=>{SIZES[t][i]=Math.round(v*10)/10;S.sz=S.sz||{};S.sz[t]=SIZES[t].slice();saveS();lab.textContent=fmtSz(SIZES[t][i]);a.querySelector('i')?.style.setProperty('--d',dotD(t,SIZES[t][i])+'px');draw();styleText()};
+ inp.addEventListener('input',()=>upd(+inp.value));m.querySelector('.szr').onclick=()=>{inp.value=DEF_SIZES[t][i];upd(DEF_SIZES[t][i])};
+ const r=a.getBoundingClientRect(),v=toolsEl.classList.contains('v');let left,top;
+ if(v){left=toolsEl.classList.contains('d-right')?r.left-m.offsetWidth-10:r.right+10;top=r.top+r.height/2-m.offsetHeight/2}else{left=r.left+r.width/2-m.offsetWidth/2;top=toolsEl.classList.contains('d-bottom')?r.top-m.offsetHeight-10:r.bottom+8}
+ m.style.left=clamp(left,8,innerWidth-m.offsetWidth-8)+'px';m.style.top=clamp(top,8,innerHeight-m.offsetHeight-8)+'px';
+ openM=m;setTimeout(()=>addEventListener('pointerdown',outside,true));upd(SIZES[t][i]);inp.focus()}
 /* Werkzeugleiste an einen Rand andocken: oben, unten, links, rechts */
 const toolsEl=$('.tools'),barEl=$('.bar');
 toolsEl.addEventListener('pointerdown',e=>{if(toolsEl.classList.contains('fl')&&e.target.closest('button')&&!e.target.closest('input'))e.preventDefault()});
