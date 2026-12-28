@@ -1,5 +1,5 @@
 // Notizheft Service Worker – macht die App offline-fähig
-const C = 'notizheft-v2';
+const C = 'notizheft-v3';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js',
@@ -19,7 +19,7 @@ self.addEventListener('fetch', e => {
   const u = new URL(r.url);
   if (u.origin === location.origin) {
     // Netzwerk zuerst (damit Updates ankommen), offline aus dem Cache
-    e.respondWith(fetch(r).then(res => { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; })
+    e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; })
       .catch(() => caches.match(r, { ignoreSearch: true }).then(m => m || caches.match('index.html'))));
   } else if (u.hostname === 'cdnjs.cloudflare.com') {
     e.respondWith(caches.match(r).then(m => m || fetch(r).then(res => { const cp = res.clone(); caches.open(C).then(c => c.put(r, cp)); return res; })));
