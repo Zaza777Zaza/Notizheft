@@ -665,7 +665,8 @@ function toggleSide(){S.side=!S.side;saveS();side.hidden=!S.side;$('#bside').cla
 /* ---------- Menüs, Dialoge, Toasts ---------- */
 let openM=null;
 function closeMenu(){if(openM){openM.remove();openM=null;removeEventListener('pointerdown',outside,true)}}
-function outside(e){if(openM&&!openM.contains(e.target)){if(e.target.closest&&e.target.closest('#stage')){e.stopPropagation();e.preventDefault()}closeMenu()}}
+let closedA=null,closedAt=0;
+function outside(e){if(openM&&!openM.contains(e.target)){if(openM._a&&e.target.closest&&e.target.closest('button')===openM._a){closedA=openM._a;closedAt=performance.now()}if(e.target.closest&&e.target.closest('#stage')){e.stopPropagation();e.preventDefault()}closeMenu()}}
 function menu(anchor,items){closeMenu();const m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');
  for(const it of items){if(it==='-'){m.append(document.createElement('hr'));continue}const b=document.createElement('button');b.setAttribute('role','menuitem');
   b.innerHTML=(it[0]?ic(it[0]):'<span class="ip"></span>')+`<span>${esc(it[1])}</span>`;b.disabled=!!it[3];if(it[4])b.classList.add('dng');b.onclick=()=>{closeMenu();it[2]()};m.append(b)}
@@ -868,7 +869,7 @@ function renderOpts(){const t=S.tool;let h='';
  $('#opts').innerHTML=h}
 function styleText(){if(S.tool!=='text'||!lastTbx||!lastTbx.isConnected)return;const t=lastTbx._t;t.c=S.text.c;t.s=SIZES.text[S.text.s];setTV(lastTbx,t);const pv=lastTbx.closest('.page')?._pv;if(pv)touch(pv.pg)}
 $('#opts').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(sel&&S.tool!=='eraser'){if(b.dataset.c)selColor(b.dataset.c);else if(b.dataset.s!=null)selSize(+b.dataset.s);return}const st=S[S.tool];
- if(b.dataset.c){st.c=b.dataset.c;styleText()}else if(b.dataset.s!=null){const i=+b.dataset.s;if(st.s===i){openSizePop(b,S.tool,i);return}st.s=i;styleText()}else if(b.dataset.m)S.eraser.mode=b.dataset.m;renderOpts();saveS()});
+ if(b.dataset.c){st.c=b.dataset.c;styleText()}else if(b.dataset.s!=null){const i=+b.dataset.s;if(st.s===i){if(closedA===b&&performance.now()-closedAt<800){closedA=null;return}openSizePop(b,S.tool,i);return}st.s=i;styleText()}else if(b.dataset.m)S.eraser.mode=b.dataset.m;renderOpts();saveS()});
 $('#opts').addEventListener('input',e=>{if(e.target.type==='color'&&sel){e.target.parentElement.style.setProperty('--c',e.target.value);e.target.parentElement.classList.add('on');return}if(e.target.type==='color'){S[S.tool].c=e.target.value;e.target.parentElement.style.setProperty('--c',e.target.value);e.target.parentElement.classList.add('on');styleText();saveS()}});
 $('#opts').addEventListener('change',e=>{if(e.target.type!=='color')return;if(sel&&S.tool!=='eraser')selColor(e.target.value);else renderOpts()});
 $('.bar').addEventListener('pointerdown',e=>{if(e.target.closest('button')&&!e.target.closest('input'))e.preventDefault()});
@@ -888,7 +889,7 @@ function openSizePop(a,t,i){closeMenu();const[mn,mx,stp]=SZR[t],m=document.creat
  const r=a.getBoundingClientRect(),v=toolsEl.classList.contains('v');let left,top;
  if(v){left=toolsEl.classList.contains('d-right')?r.left-m.offsetWidth-10:r.right+10;top=r.top+r.height/2-m.offsetHeight/2}else{left=r.left+r.width/2-m.offsetWidth/2;top=toolsEl.classList.contains('d-bottom')?r.top-m.offsetHeight-10:r.bottom+8}
  m.style.left=clamp(left,8,innerWidth-m.offsetWidth-8)+'px';m.style.top=clamp(top,8,innerHeight-m.offsetHeight-8)+'px';
- openM=m;setTimeout(()=>addEventListener('pointerdown',outside,true));upd(SIZES[t][i]);inp.focus()}
+ m._a=a;openM=m;setTimeout(()=>addEventListener('pointerdown',outside,true));upd(SIZES[t][i]);inp.focus()}
 /* Werkzeugleiste an einen Rand andocken: oben, unten, links, rechts */
 const toolsEl=$('.tools'),barEl=$('.bar');
 toolsEl.addEventListener('pointerdown',e=>{if(toolsEl.classList.contains('fl')&&e.target.closest('button')&&!e.target.closest('input'))e.preventDefault()});
