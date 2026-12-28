@@ -227,7 +227,15 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .tp.on{border-color:var(--acc);background:var(--accs)}
 .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 14px}.kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 #toasts{position:fixed;bottom:56px;left:50%;transform:translateX(-50%);z-index:70;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;width:max-content;max-width:calc(100vw - 32px)}
-.toast{background:#1d1d1f;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);text-align:center}
+.toast{background:light-dark(#1d1d1f,#3a3a41);border:1px solid light-dark(transparent,#4a4a52);color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;box-shadow:0 10px 30px -10px rgba(0,0,0,.5);text-align:center}
+.toast.pg{display:flex;flex-direction:column;gap:9px;min-width:min(320px,calc(100vw - 32px));text-align:left;padding:12px 16px}
+.toast .row{display:flex;align-items:center;gap:10px}.toast .row span:last-child{flex:1;font-variant-numeric:tabular-nums}
+.spin{width:18px;height:18px;flex:none;border-radius:50%;border:2.5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.trk{height:5px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}.trk i{display:block;height:100%;width:0;background:#6f95ff;border-radius:3px;transition:width .2s}
+.trk.ind i{width:35%;animation:ind 1.1s ease-in-out infinite}@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+@media (prefers-reduced-motion:reduce){.toast.pg:not(.ok):not(.err) .spin{animation:spin 1.6s linear infinite!important}}
+.toast.ok .spin{animation:none;border-color:#5ad18a;background:#5ad18a}.toast.err .spin{animation:none;border-color:#ff6b62;background:#ff6b62}.toast.ok .trk,.toast.err .trk{display:none}
 </style>
 <div id="modal" class="mb" hidden><div class="md" role="dialog" aria-modal="true"></div></div>
 <div id="toasts" aria-live="polite"></div>
@@ -619,7 +627,9 @@ function ask(title,text,ok='OK',danger=false){return new Promise(res=>{const md=
  md.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{closeModal();res(b.dataset.a==='1')});md.querySelector('.pri').focus()})}
 function promptBox(title,val){return new Promise(res=>{const md=modal(`<h2>${esc(title)}</h2><form><input class="in" maxlength="80" aria-label="${esc(title)}"><div class="ma"><button type="button" class="btn" data-a="0">Abbrechen</button><button class="btn pri">OK</button></div></form>`);
  const f=md.querySelector('form'),inp=f.querySelector('input');inp.value=val||'';f.onsubmit=e=>{e.preventDefault();closeModal();res(inp.value.trim()||null)};f.querySelector('[data-a]').onclick=()=>{closeModal();res(null)};inp.focus();inp.select()})}
-function toast(msg,ms=2200){const t=document.createElement('div');t.className='toast';t.textContent=msg;$('#toasts').append(t);if(ms)setTimeout(()=>t.remove(),ms);return t}
+function toast(msg,ms=2200){const t=document.createElement('div');t.className='toast';if(ms){t.textContent=msg}else{t.classList.add('pg');t.setAttribute('role','status');t.innerHTML='<div class="row"><span class="spin" aria-hidden="true"></span><span></span></div><div class="trk ind"><i></i></div>';t.querySelector('.row span:last-child').textContent=msg}$('#toasts').append(t);if(ms)setTimeout(()=>t.remove(),ms);return t}
+function prog(t,msg,f){const tx=t.querySelector('.row span:last-child');if(!tx){t.textContent=msg;return}tx.textContent=msg+(f!=null?` (${Math.round(f*100)} %)`:'');const k=t.querySelector('.trk');if(f==null){k.classList.add('ind');k.firstChild.style.width=''}else{k.classList.remove('ind');k.firstChild.style.width=Math.round(clamp(f,0,1)*100)+'%'}}
+function done(t,msg,err){prog(t,msg);t.classList.add(err?'err':'ok')}
 const later=(t,ms)=>setTimeout(()=>t.remove(),ms);
 const scripts={};function loadScript(src){return scripts[src]||(scripts[src]=new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=()=>{delete scripts[src];rej(new Error('Bibliothek konnte nicht geladen werden (offline?)'))};document.head.append(s)}))}
 function pickFile(accept){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.accept=accept;i.onchange=()=>res(i.files[0]||null);i.click()})}
@@ -665,7 +675,7 @@ async function renderCapture(page,rv,ctx,f){const P=CanvasRenderingContext2D.pro
 async function importPdf(file,target,o={}){const open=o.open!==false,pre=o.pre||'',tt=o.tt||toast(pre+'PDF wird geladen …',0);
  try{await loadScript(PDFJS);pdfjsLib.GlobalWorkerOptions.workerSrc=PDFW;const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;
   const nb=target||await createNb(file.name.replace(/^.*[\\/]/,'').replace(/\.pdf$/i,''),'#2b2b2e','blank',false,true);const added=[];
-  for(let p=1;p<=doc.numPages;p++){tt.textContent=`${pre}Seite ${p} von ${doc.numPages} wird importiert …`;const page=await doc.getPage(p);const vp=page.getViewport({scale:96/72}),rv=page.getViewport({scale:96/72*2});
+  for(let p=1;p<=doc.numPages;p++){prog(tt,`${pre}Seite ${p} von ${doc.numPages} wird importiert …`,o.n?((o.i||0)+(p-1)/doc.numPages)/o.n:(p-1)/doc.numPages);const page=await doc.getPage(p);const vp=page.getViewport({scale:96/72}),rv=page.getViewport({scale:96/72*2});
    const cv=document.createElement('canvas');cv.width=Math.round(rv.width);cv.height=Math.round(rv.height);const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
    const ink=S.inkImport!==false?await renderCapture(page,rv,ctx,2):(await page.render({canvasContext:ctx,viewport:rv}).promise,[]);const blob=await new Promise(r=>cv.toBlob(r,'image/jpeg',.88));
    let txt='';try{txt=(await page.getTextContent()).items.map(it=>it.str).join(' ').replace(/\s+/g,' ').trim()}catch(_){}
@@ -674,8 +684,8 @@ async function importPdf(file,target,o={}){const open=o.open!==false,pre=o.pre||
   doc.destroy();
   if(target&&cur&&cur.nb===target){const at=cur.pages.length;cur.pages.push(...added);syncNb();rebuild();scrollToPage(at)}
   else{nb.pages.push(...added.map(p=>p.id));nb.updated=Date.now();await dbPut('notebooks',nb);if(open)await openNb(nb.id)}
-  if(!o.tt){tt.textContent=`PDF importiert (${added.length} Seiten)`;later(tt,2000)}return true}
- catch(e){if(o.tt)return false;tt.textContent='Import fehlgeschlagen: '+e.message;later(tt,5000);return false}}
+  if(!o.tt){done(tt,`PDF importiert (${added.length} Seiten)`);later(tt,2200)}return true}
+ catch(e){if(o.tt)return false;done(tt,'Import fehlgeschlagen: '+e.message,1);later(tt,5000);return false}}
 const JSZIP='https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
 async function importMany(list){let files=[],gn=0;
  for(const f of list){const n=f.name.toLowerCase();if(n.endsWith('.pdf'))files.push(f);else if(n.endsWith('.goodnotes'))gn++;
@@ -684,29 +694,30 @@ async function importMany(list){let files=[],gn=0;
  if(!files.length){if(!gn)toast('Keine PDF-Dateien gefunden',3500);return}
  if(files.length===1&&!cur)return importPdf(files[0],null);
  const tt=toast('Import startet …',0);let ok=0;const fail=[];
- for(let i=0;i<files.length;i++){if(await importPdf(files[i],null,{open:false,tt,pre:`${i+1}/${files.length} · ${files[i].name.replace(/\.pdf$/i,'')} · `}))ok++;else fail.push(files[i].name)}
- tt.textContent=`${ok} von ${files.length} Notizbüchern importiert`+(fail.length?` – fehlgeschlagen: ${fail.slice(0,3).join(', ')}${fail.length>3?' …':''}`:'');later(tt,fail.length?8000:3500);if(!cur)renderLib()}
+ for(let i=0;i<files.length;i++){if(await importPdf(files[i],null,{open:false,tt,i,n:files.length,pre:`${i+1}/${files.length} · ${files[i].name.replace(/\.pdf$/i,'')} · `}))ok++;else fail.push(files[i].name)}
+ done(tt,`${ok} von ${files.length} Notizbüchern importiert`+(fail.length?` – fehlgeschlagen: ${fail.slice(0,3).join(', ')}${fail.length>3?' …':''}`:''),ok<files.length);later(tt,fail.length?8000:3500);if(!cur)renderLib()}
 function pickFiles(accept){return new Promise(res=>{const i=document.createElement('input');i.type='file';i.multiple=true;i.accept=accept;i.onchange=()=>res([...i.files]);i.click()})}
 async function exportPdf(){const tt=toast('PDF wird erstellt …',0);
  try{await flush();await loadScript(JSPDF);const{jsPDF}=window.jspdf;let doc;
-  for(let i=0;i<cur.pages.length;i++){const pg=cur.pages[i];tt.textContent=`Seite ${i+1} von ${cur.pages.length} …`;await ensureBg(pg);
+  for(let i=0;i<cur.pages.length;i++){const pg=cur.pages[i];prog(tt,`PDF wird erstellt: Seite ${i+1} von ${cur.pages.length}`,i/cur.pages.length);await ensureBg(pg);
    const cv=document.createElement('canvas');cv.width=Math.round(pg.w*2);cv.height=Math.round(pg.h*2);drawPage(cv.getContext('2d'),pg,2,{texts:true});
    const url=cv.toDataURL('image/jpeg',.9),o=pg.w>pg.h?'l':'p';
    if(!doc)doc=new jsPDF({orientation:o,unit:'px',format:[pg.w,pg.h],hotfixes:['px_scaling'],compress:true});else doc.addPage([pg.w,pg.h],o);
    doc.addImage(url,'JPEG',0,0,pg.w,pg.h);cv.width=cv.height=0}
-  download(doc.output('blob'),safe(cur.nb.title)+'.pdf');tt.textContent='PDF exportiert';later(tt,2200)}
- catch(e){tt.textContent='Export fehlgeschlagen: '+e.message;later(tt,5000)}}
+  download(doc.output('blob'),safe(cur.nb.title)+'.pdf');done(tt,'PDF exportiert');later(tt,2200)}
+ catch(e){done(tt,'Export fehlgeschlagen: '+e.message,1);later(tt,5000)}}
 const b2u=b=>new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.readAsDataURL(b)});
 function u2b(u){const[h,d]=u.split(',');const m=(h.match(/:(.*?);/)||[,''])[1];const bin=atob(d),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:m})}
 async function exportBackup(){const tt=toast('Backup wird erstellt …',0);
- try{await flush();const nbs=await dbAll('notebooks'),pgs=await dbAll('pages'),blobs={};for(const p of pgs)if(p.bg){const b=await dbGet('blobs',p.bg);if(b)blobs[p.bg]=await b2u(b)}
+ try{await flush();const nbs=await dbAll('notebooks'),pgs=await dbAll('pages'),blobs={};const bgs=pgs.filter(p=>p.bg);let k=0;for(const p of bgs){prog(tt,`Backup wird erstellt: PDF-Seite ${++k} von ${bgs.length}`,k/bgs.length);const b=await dbGet('blobs',p.bg);if(b)blobs[p.bg]=await b2u(b)}prog(tt,'Datei wird gespeichert …');
   const d=new Date(),stamp=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  download(new Blob([JSON.stringify({app:'notizheft',v:1,nbs,pgs,blobs})],{type:'application/json'}),`notizheft-backup-${stamp}.json`);tt.textContent='Backup exportiert';later(tt,2200)}
- catch(e){tt.textContent='Backup fehlgeschlagen: '+e.message;later(tt,5000)}}
+  download(new Blob([JSON.stringify({app:'notizheft',v:1,nbs,pgs,blobs})],{type:'application/json'}),`notizheft-backup-${stamp}.json`);done(tt,'Backup exportiert');later(tt,2200)}
+ catch(e){done(tt,'Backup fehlgeschlagen: '+e.message,1);later(tt,5000)}}
 async function importBackup(){const f=await pickFile('.json,application/json');if(!f)return;
- try{const d=JSON.parse(await f.text());if(d.app!=='notizheft')throw new Error('keine Notizheft-Datei');
-  for(const[k,u]of Object.entries(d.blobs||{}))await dbPut('blobs',u2b(u),k);for(const p of d.pgs||[])await dbPut('pages',p);for(const n of d.nbs||[])await dbPut('notebooks',n);
-  toast(`${(d.nbs||[]).length} Notizbücher wiederhergestellt`);renderLib()}catch(e){toast('Import fehlgeschlagen: '+e.message,5000)}}
+ const tt=toast('Backup wird gelesen …',0);try{const d=JSON.parse(await f.text());if(d.app!=='notizheft')throw new Error('keine Notizheft-Datei');
+  const bl=Object.entries(d.blobs||{}),pg=d.pgs||[],tot=bl.length+pg.length||1;let k=0;
+  for(const[key,u]of bl){await dbPut('blobs',u2b(u),key);prog(tt,'Backup wird wiederhergestellt …',++k/tot)}for(const p of pg){await dbPut('pages',p);prog(tt,'Backup wird wiederhergestellt …',++k/tot)}for(const n of d.nbs||[])await dbPut('notebooks',n);
+  done(tt,`${(d.nbs||[]).length} Notizbücher wiederhergestellt`);later(tt,2500);renderLib()}catch(e){done(tt,'Import fehlgeschlagen: '+e.message,1);later(tt,5000)}}
 const mb=x=>x>1073741824?(x/1073741824).toFixed(1).replace('.',',')+' GB':(x/1048576).toFixed(1).replace('.',',')+' MB';
 async function storageInfo(){let pers=false,u=0,q=0;try{pers=await navigator.storage.persisted();const e=await navigator.storage.estimate();u=e.usage||0;q=e.quota||0}catch(_){}
  const md=modal(`<h2>Speicher</h2><p>Alles liegt lokal in diesem Browser auf deinem Gerät – nichts geht in eine Cloud.</p><dl class="kv"><dt>Belegt</dt><dd>${mb(u)}</dd><dt>Verfügbar</dt><dd>${mb(q)}</dd><dt>Dauerhaft geschützt</dt><dd>${pers?'Ja':'Nein'}</dd><dt>Datenbank</dt><dd>${db?'IndexedDB':'nicht verfügbar'}</dd></dl>${pers?'':'<p>„Nicht geschützt“ heißt: Der Browser dürfte bei Platzmangel Daten löschen. Als installierte App (über Edge) wird der Speicher meist geschützt. Mach zur Sicherheit ab und zu ein Backup.</p>'}<div class="ma">${pers?'':'<button class="btn" data-p>Schutz anfordern</button>'}<button class="btn pri" data-a="0">Fertig</button></div>`);
