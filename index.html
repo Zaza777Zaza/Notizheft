@@ -238,6 +238,7 @@ svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .toast.ok .spin{animation:none;border-color:#5ad18a;background:#5ad18a}.toast.err .spin{animation:none;border-color:#ff6b62;background:#ff6b62}.toast.ok .trk,.toast.err .trk{display:none}
 </style>
 <div id="modal" class="mb" hidden><div class="md" role="dialog" aria-modal="true"></div></div>
+<button id="bdir" class="btn pri" hidden style="position:fixed;left:16px;bottom:16px;z-index:65;box-shadow:0 10px 28px -10px rgba(0,0,0,.5)">Ordner-Sicherung fortsetzen</button>
 <div id="toasts" aria-live="polite"></div>
 
 <script>
@@ -269,12 +270,12 @@ function openDB(){return new Promise((res,rej)=>{const r=indexedDB.open('notizhe
 const os=(s,m)=>db.transaction(s,m).objectStore(s);
 const dbGet=(s,k)=>db?rq(os(s,'readonly').get(k)):Promise.resolve(mem[s].get(k));
 const dbAll=s=>db?rq(os(s,'readonly').getAll()):Promise.resolve([...mem[s].values()]);
-const dbPut=(s,v,k)=>{if(!db){mem[s].set(k??v.id,v);return Promise.resolve()}return rq(k===undefined?os(s,'readwrite').put(v):os(s,'readwrite').put(v,k))};
-const dbDel=(s,k)=>{if(!db){mem[s].delete(k);return Promise.resolve()}return rq(os(s,'readwrite').delete(k))};
+const dbPut=(s,v,k)=>{if(s==='notebooks')markFs(v.id);else if(s==='pages')markFs(v.nb);if(!db){mem[s].set(k??v.id,v);return Promise.resolve()}return rq(k===undefined?os(s,'readwrite').put(v):os(s,'readwrite').put(v,k))};
+const dbDel=(s,k)=>{if(s==='notebooks')markFs(k);if(!db){mem[s].delete(k);return Promise.resolve()}return rq(os(s,'readwrite').delete(k))};
 
 const savedEl=$('#saved');const dirty=new Map();let saveT=0,nbDirty=false;
 function touch(pg){if(pg)dirty.set(pg.id,pg);if(cur){cur.nb.updated=Date.now();nbDirty=true}savedEl.textContent='Speichert …';clearTimeout(saveT);saveT=setTimeout(flush,350);if(pg)queueThumb(pg)}
-async function flush(){clearTimeout(saveT);const list=[...dirty.values()];dirty.clear();const nb=nbDirty&&cur?cur.nb:null;nbDirty=false;
+async function flush(){clearTimeout(saveT);const list=[...dirty.values()];dirty.clear();const nb=nbDirty&&cur?cur.nb:null;nbDirty=false;for(const p of list)markFs(p.nb);if(nb)markFs(nb.id);
  try{if(db){if(list.length||nb){const t=db.transaction(['pages','notebooks'],'readwrite');for(const p of list)t.objectStore('pages').put(p);if(nb)t.objectStore('notebooks').put(nb);await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}}
  else{for(const p of list)mem.pages.set(p.id,p);if(nb)mem.notebooks.set(nb.id,nb)}
  savedEl.textContent=db?'Gespeichert':'Nicht dauerhaft gespeichert'}catch(e){savedEl.textContent='Speichern fehlgeschlagen';toast('Speichern fehlgeschlagen: '+e.message,5000)}}
@@ -713,11 +714,37 @@ async function exportBackup(){const tt=toast('Backup wird erstellt …',0);
   const d=new Date(),stamp=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   download(new Blob([JSON.stringify({app:'notizheft',v:1,nbs,pgs,blobs})],{type:'application/json'}),`notizheft-backup-${stamp}.json`);done(tt,'Backup exportiert');later(tt,2200)}
  catch(e){done(tt,'Backup fehlgeschlagen: '+e.message,1);later(tt,5000)}}
-async function importBackup(){const f=await pickFile('.json,application/json');if(!f)return;
- const tt=toast('Backup wird gelesen …',0);try{const d=JSON.parse(await f.text());if(d.app!=='notizheft')throw new Error('keine Notizheft-Datei');
+async function importBackup(){const fs=await pickFiles('.json,application/json');if(!fs.length)return;
+ const tt=toast('Backup wird gelesen …',0);let n=0;try{for(const f of fs){const d=JSON.parse(await f.text());if(d.app!=='notizheft')throw new Error(f.name+' ist keine Notizheft-Datei');
   const bl=Object.entries(d.blobs||{}),pg=d.pgs||[],tot=bl.length+pg.length||1;let k=0;
-  for(const[key,u]of bl){await dbPut('blobs',u2b(u),key);prog(tt,'Backup wird wiederhergestellt …',++k/tot)}for(const p of pg){await dbPut('pages',p);prog(tt,'Backup wird wiederhergestellt …',++k/tot)}for(const n of d.nbs||[])await dbPut('notebooks',n);
-  done(tt,`${(d.nbs||[]).length} Notizbücher wiederhergestellt`);later(tt,2500);renderLib()}catch(e){done(tt,'Import fehlgeschlagen: '+e.message,1);later(tt,5000)}}
+  for(const[key,u]of bl){await dbPut('blobs',u2b(u),key);prog(tt,'Backup wird wiederhergestellt …',++k/tot)}for(const p of pg){await dbPut('pages',p);prog(tt,'Backup wird wiederhergestellt …',++k/tot)}for(const x of d.nbs||[]){await dbPut('notebooks',x);n++}}
+  done(tt,`${n} Notizbücher wiederhergestellt`);later(tt,2500);renderLib()}catch(e){done(tt,'Import fehlgeschlagen: '+e.message,1);later(tt,5000)}}
+/* ---------- Automatische Sicherung in einen Ordner (Edge/Chrome) ---------- */
+const FSOK=typeof window.showDirectoryPicker==='function';let dirH=null,dirOK=false,fsT=0,fsBusy=false,fsWarned=false;const fsDirty=new Set();
+function markFs(id){if(!dirH||!id)return;fsDirty.add(id);clearTimeout(fsT);fsT=setTimeout(syncFs,3000)}
+async function loadDir(){if(!FSOK||!db)return;try{dirH=await dbGet('blobs','__dir')||null}catch(_){dirH=null}if(dirH){try{dirOK=(await dirH.queryPermission({mode:'readwrite'}))==='granted'}catch(_){dirOK=false}}updDirUI();if(dirOK)syncAll()}
+function updDirUI(){$('#bdir').hidden=!(dirH&&!dirOK)}
+async function pickDir(){try{const h=await window.showDirectoryPicker({id:'notizheft',mode:'readwrite',startIn:'documents'});dirH=h;dirOK=true;await dbPut('blobs',h,'__dir');updDirUI();toast(`Sicherung in „${h.name}“ eingerichtet`,3000);syncAll()}catch(e){if(e.name!=='AbortError')toast('Ordner konnte nicht gewählt werden: '+e.message,5000)}}
+async function resumeDir(){if(!dirH)return;try{dirOK=(await dirH.requestPermission({mode:'readwrite'}))==='granted'}catch(_){dirOK=false}updDirUI();if(dirOK){toast('Ordner-Sicherung läuft wieder',2500);syncAll()}}
+async function stopDir(){if(!await ask('Ordner-Sicherung beenden?','Die Dateien im Ordner bleiben erhalten, werden aber nicht mehr aktualisiert.','Beenden'))return;dirH=null;dirOK=false;await dbDel('blobs','__dir');updDirUI();toast('Ordner-Sicherung beendet')}
+async function syncAll(){for(const n of await dbAll('notebooks'))fsDirty.add(n.id);clearTimeout(fsT);syncFs()}
+async function writeFile(dir,name,data){const fh=await dir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(data);await w.close()}
+async function syncFs(){if(!dirH||!fsDirty.size)return;if(!dirOK){updDirUI();return}if(fsBusy){clearTimeout(fsT);fsT=setTimeout(syncFs,2000);return}fsBusy=true;
+ try{await flush();const ids=[...fsDirty];fsDirty.clear();const files=[];for await(const[n,h]of dirH.entries())if(h.kind==='file')files.push(n);let img=null;
+  for(const id of ids){const nb=await dbGet('notebooks',id),old=files.filter(n=>n.endsWith(`__${id}.notizheft.json`));
+   if(!nb){for(const n of old)await dirH.removeEntry(n);continue}
+   const pgs=(await Promise.all(nb.pages.map(p=>dbGet('pages',p)))).filter(Boolean),refs=pgs.filter(p=>p.bg).map(p=>p.bg);
+   if(refs.length){img=img||await dirH.getDirectoryHandle('bilder',{create:true});for(const r of refs){try{await img.getFileHandle(r+'.jpg')}catch(_){const b=await dbGet('blobs',r);if(b)await writeFile(img,r+'.jpg',b)}}}
+   const name=`${safe(nb.title).slice(0,60)}__${id}.notizheft.json`;await writeFile(dirH,name,JSON.stringify({app:'notizheft',v:2,nbs:[nb],pgs,blobRefs:refs}));for(const n of old)if(n!==name)await dirH.removeEntry(n)}
+  if(cur&&!dirty.size)savedEl.textContent='Gespeichert · im Ordner gesichert'}
+ catch(e){if(e.name==='NotAllowedError'||e.name==='SecurityError'){dirOK=false;updDirUI()}else if(!fsWarned){fsWarned=true;toast('Ordner-Sicherung fehlgeschlagen: '+e.message,5000)}}finally{fsBusy=false}}
+async function restoreDir(){if(!FSOK)return toast('Geht nur in Edge oder Chrome – nimm sonst „Backup importieren“',4500);let h;try{h=await window.showDirectoryPicker({id:'notizheft',mode:'read',startIn:'documents'})}catch(e){return}
+ const tt=toast('Ordner wird gelesen …',0);try{const fl=[];for await(const[n,x]of h.entries())if(x.kind==='file'&&/\.(notizheft\.)?json$/i.test(n))fl.push(x);let img=null;try{img=await h.getDirectoryHandle('bilder')}catch(_){}
+  if(!fl.length)throw new Error('keine Notizheft-Dateien im Ordner');let n=0,k=0;
+  for(const fh of fl){prog(tt,`Notizbuch ${++k} von ${fl.length} wird wiederhergestellt …`,(k-1)/fl.length);const d=JSON.parse(await(await fh.getFile()).text());if(d.app!=='notizheft')continue;
+   for(const[key,u]of Object.entries(d.blobs||{}))await dbPut('blobs',u2b(u),key);if(img)for(const r of d.blobRefs||[]){try{await dbPut('blobs',await(await img.getFileHandle(r+'.jpg')).getFile(),r)}catch(_){}}
+   for(const p of d.pgs||[])await dbPut('pages',p);for(const x of d.nbs||[]){await dbPut('notebooks',x);n++}}
+  done(tt,`${n} Notizbücher wiederhergestellt`);later(tt,3000);renderLib()}catch(e){done(tt,'Wiederherstellen fehlgeschlagen: '+e.message,1);later(tt,5000)}}
 const mb=x=>x>1073741824?(x/1073741824).toFixed(1).replace('.',',')+' GB':(x/1048576).toFixed(1).replace('.',',')+' MB';
 async function storageInfo(){let pers=false,u=0,q=0;try{pers=await navigator.storage.persisted();const e=await navigator.storage.estimate();u=e.usage||0;q=e.quota||0}catch(_){}
  const md=modal(`<h2>Speicher</h2><p>Alles liegt lokal in diesem Browser auf deinem Gerät – nichts geht in eine Cloud.</p><dl class="kv"><dt>Belegt</dt><dd>${mb(u)}</dd><dt>Verfügbar</dt><dd>${mb(q)}</dd><dt>Dauerhaft geschützt</dt><dd>${pers?'Ja':'Nein'}</dd><dt>Datenbank</dt><dd>${db?'IndexedDB':'nicht verfügbar'}</dd></dl>${pers?'':'<p>„Nicht geschützt“ heißt: Der Browser dürfte bei Platzmangel Daten löschen. Als installierte App (über Edge) wird der Speicher meist geschützt. Mach zur Sicherheit ab und zu ein Backup.</p>'}<div class="ma">${pers?'':'<button class="btn" data-p>Schutz anfordern</button>'}<button class="btn pri" data-a="0">Fertig</button></div>`);
@@ -753,7 +780,7 @@ $('#bnew').onclick=newNbDialog;
 $('#bpdf').onclick=async()=>{const fs=await pickFiles('application/pdf,.pdf,.zip,application/zip,.goodnotes');if(fs.length)importMany(fs)};
 lib.addEventListener('dragover',e=>{e.preventDefault();lib.classList.add('drop')});lib.addEventListener('dragleave',e=>{if(e.target===lib)lib.classList.remove('drop')});
 lib.addEventListener('drop',e=>{e.preventDefault();lib.classList.remove('drop');const fs=[...(e.dataTransfer?.files||[])];if(fs.length)importMany(fs)});
-$('#blm').onclick=e=>menu(e.currentTarget,[[S.inkImport!==false?'check':'','Handschrift aus PDFs bearbeitbar machen',()=>{S.inkImport=S.inkImport===false;saveS();toast(S.inkImport?'Handschrift wird beim Import bearbeitbar':'PDFs werden komplett als Bild importiert',3500)}],'-',['export','Backup exportieren',exportBackup],['import','Backup importieren',importBackup],'-',['db','Speicher',storageInfo]]);
+$('#blm').onclick=e=>menu(e.currentTarget,[...(FSOK?(dirH?[['check',`Sicherungsordner: ${dirH.name}`,pickDir],['x','Ordner-Sicherung beenden',stopDir]]:[['db','Automatisch in Ordner sichern …',pickDir]]):[['db','Ordner-Sicherung (nur Edge/Chrome)',()=>{},true]]),['import','Aus Ordner wiederherstellen …',restoreDir],'-',[S.inkImport!==false?'check':'','Handschrift aus PDFs bearbeitbar machen',()=>{S.inkImport=S.inkImport===false;saveS();toast(S.inkImport?'Handschrift wird beim Import bearbeitbar':'PDFs werden komplett als Bild importiert',3500)}],'-',['export','Backup exportieren',exportBackup],['import','Backup importieren',importBackup],'-',['db','Speicher',storageInfo]]);
 
 /* ---------- Editor öffnen / schließen ---------- */
 async function openNb(id){const nb=await dbGet('notebooks',id);if(!nb)return;let pages=(await Promise.all(nb.pages.map(p=>dbGet('pages',p)))).filter(Boolean);
@@ -821,7 +848,8 @@ async function firstRun(){try{if(localStorage.getItem('nh_init'))return;localSto
 (async()=>{try{db=await openDB()}catch(e){db=null;toast('Lokaler Speicher nicht verfügbar – Notizen bleiben nur bis zum Schließen.',7000)}
  try{navigator.storage?.persist?.()}catch(_){}
  try{if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(_){}
- await firstRun();await renderLib()})();
+ await firstRun();await renderLib();loadDir()})();
+$('#bdir').onclick=resumeDir;
 }
 </script>
 </body>

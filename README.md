@@ -41,4 +41,6 @@ Neue `index.html` committen und pushen. Wenn du `sw.js` änderst, erhöhe dort `
 | Suche | Strg+F: Textfelder und importierte PDFs |
 | Werkzeuge | P Stift · H Marker · E Radierer · L Lasso · T Text |
 
+Ordner-Sicherung (Edge/Chrome): Bibliothek → **⋯ → Automatisch in Ordner sichern …** – jedes Notizbuch landet als `.notizheft.json` (PDF-Seiten unter `bilder/`) im gewählten Ordner und wird bei jeder Änderung aktualisiert. Wiederherstellen: **⋯ → Aus Ordner wiederherstellen …**
+
 Backup: in der Bibliothek über **⋯ → Backup exportieren** (JSON-Datei mit allem, inkl. PDFs).
