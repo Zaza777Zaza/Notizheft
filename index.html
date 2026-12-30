@@ -299,11 +299,15 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();if
 /* Beim Schließen (X): Wenn Ordner-Sicherung oder PDF noch nicht fertig sind, nachfragen, dann sichern und schließen */
 function pendingBackup(){return dirty.size>0||(!!dirH&&dirOK&&(fsDirty.size>0||fsBusy||pdfBusy||(S.pdfMirror!==false&&pdfDirty.size>0)))}
 let closing=false;
-addEventListener('beforeunload',e=>{flush();if(!pendingBackup()||closing)return;e.preventDefault();e.returnValue='';setTimeout(saveAllThenClose,0)});
+addEventListener('beforeunload',e=>{flush();if(!pendingBackup()||closing)return;e.preventDefault();e.returnValue='';setTimeout(closeDialog,0)});
+function closeDialog(){if(closing||!mbox.hidden)return;const md=modal(`<h2>App schließen?</h2><p>Die Sicherung im Ordner bzw. die PDF fürs Handy ist noch nicht ganz fertig. Deine Notizen in der App selbst sind schon gespeichert.</p><div class="ma" style="justify-content:space-between"><button class="btn" data-x>Schließen ohne Speichern</button><button class="btn" data-a="0">Abbrechen</button><button class="btn pri" data-s>Speichern und schließen</button></div>`);md.style.width='min(620px,100%)';
+ md.querySelector('[data-a]').onclick=closeModal;
+ md.querySelector('[data-x]').onclick=()=>{closeModal();closing=true;window.close();setTimeout(()=>toast('Bitte nochmal auf X klicken – jetzt ohne Nachfrage',4000),700)};
+ md.querySelector('[data-s]').onclick=()=>{closeModal();saveAllThenClose()};md.querySelector('[data-s]').focus()}
 async function saveAllThenClose(){if(closing)return;closing=true;const tt=toast('Wird gesichert, danach schließt sich die App …',0);
  try{await flush();clearTimeout(fsT);await syncFs();clearTimeout(pdfT);await syncPdf(true);while(fsBusy||pdfBusy)await new Promise(r=>setTimeout(r,300));
   done(tt,'Alles gesichert – App wird geschlossen');await new Promise(r=>setTimeout(r,900));window.close();
-  setTimeout(()=>{prog(tt,'Alles gesichert – du kannst die App jetzt schließen');closing=false},600)}
+  setTimeout(()=>{prog(tt,'Alles gesichert – du kannst die App jetzt schließen');closing=true;later(tt,6000)},600)}
  catch(e){done(tt,'Sichern fehlgeschlagen: '+e.message,1);later(tt,5000);closing=false}}
 addEventListener('pagehide',flush);
 
@@ -689,7 +693,7 @@ function pageMenu(anchor,i){const pg=cur.pages[i];menu(anchor,[
  ['up','Nach oben',()=>movePage(i,i-1),i===0],['down','Nach unten',()=>movePage(i,i+1),i===cur.pages.length-1],'-',
  ['trash','Seite löschen',()=>delPage(i),false,true]])}
 const mbox=$('#modal');
-function modal(html){const md=mbox.firstElementChild;md.innerHTML=html;mbox.hidden=false;return md}
+function modal(html){const md=mbox.firstElementChild;md.style.width='';md.innerHTML=html;mbox.hidden=false;return md}
 const closeModal=()=>{mbox.hidden=true};
 function ask(title,text,ok='OK',danger=false){return new Promise(res=>{const md=modal(`<h2>${esc(title)}</h2>${text?`<p>${esc(text)}</p>`:''}<div class="ma"><button class="btn" data-a="0">Abbrechen</button><button class="btn pri${danger?' dng':''}" data-a="1">${esc(ok)}</button></div>`);
  md.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{closeModal();res(b.dataset.a==='1')});md.querySelector('.pri').focus()})}
