@@ -295,7 +295,16 @@ async function flush(){clearTimeout(saveT);const list=[...dirty.values()];dirty.
  try{if(db){if(list.length||nb){const t=db.transaction(['pages','notebooks'],'readwrite');for(const p of list)t.objectStore('pages').put(p);if(nb)t.objectStore('notebooks').put(nb);await new Promise((res,rej)=>{t.oncomplete=res;t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)})}}
  else{for(const p of list)mem.pages.set(p.id,p);if(nb)mem.notebooks.set(nb.id,nb)}
  savedEl.textContent=db?'Gespeichert':'Nicht dauerhaft gespeichert'}catch(e){savedEl.textContent='Speichern fehlgeschlagen';toast('Speichern fehlgeschlagen: '+e.message,5000)}}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();syncPdf(true)}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){flush();if(typeof syncFs==='function'&&fsDirty.size){clearTimeout(fsT);syncFs()}syncPdf(true)}});
+/* Beim Schließen (X): Wenn Ordner-Sicherung oder PDF noch nicht fertig sind, nachfragen, dann sichern und schließen */
+function pendingBackup(){return dirty.size>0||(!!dirH&&dirOK&&(fsDirty.size>0||fsBusy||pdfBusy||(S.pdfMirror!==false&&pdfDirty.size>0)))}
+let closing=false;
+addEventListener('beforeunload',e=>{flush();if(!pendingBackup()||closing)return;e.preventDefault();e.returnValue='';setTimeout(saveAllThenClose,0)});
+async function saveAllThenClose(){if(closing)return;closing=true;const tt=toast('Wird gesichert, danach schließt sich die App …',0);
+ try{await flush();clearTimeout(fsT);await syncFs();clearTimeout(pdfT);await syncPdf(true);while(fsBusy||pdfBusy)await new Promise(r=>setTimeout(r,300));
+  done(tt,'Alles gesichert – App wird geschlossen');await new Promise(r=>setTimeout(r,900));window.close();
+  setTimeout(()=>{prog(tt,'Alles gesichert – du kannst die App jetzt schließen');closing=false},600)}
+ catch(e){done(tt,'Sichern fehlgeschlagen: '+e.message,1);later(tt,5000);closing=false}}
 addEventListener('pagehide',flush);
 
 /* ---------- Zeichnen ---------- */
