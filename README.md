@@ -43,4 +43,6 @@ Neue `index.html` committen und pushen. Wenn du `sw.js` änderst, erhöhe dort `
 
 Ordner-Sicherung (Edge/Chrome): Bibliothek → **⋯ → Automatisch in Ordner sichern …** – jedes Notizbuch landet als `.notizheft.json` (PDF-Seiten unter `bilder/`) im gewählten Ordner und wird bei jeder Änderung aktualisiert. Wiederherstellen: **⋯ → Aus Ordner wiederherstellen …**
 
+PDF-Spiegel fürs Handy: Zusätzlich landet jedes Notizbuch als PDF im Unterordner `PDF\` (beim Verlassen eines Notizbuchs, beim Schließen der App und spätestens 2 Minuten nach der letzten Änderung). Liegt der Sicherungsordner in OneDrive, kann man die PDFs in der OneDrive-App am Handy lesen, ohne dass sie Speicher belegen.
+
 Backup: in der Bibliothek über **⋯ → Backup exportieren** (JSON-Datei mit allem, inkl. PDFs).
